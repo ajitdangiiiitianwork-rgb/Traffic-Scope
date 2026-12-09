@@ -78,22 +78,26 @@ def run_load_test(
                     pending.cancel()
                 break
 
-  summaries: list[BucketSummary] = []
-  for bucket_sec in sorted(raw_buckets.keys()):
-      entries = raw_buckets[bucket_sec]
-      latencies = sorted(item[0] for item in entries)
-      error_count = sum(1 for item in entries if item[1])
-      count = len(latencies)
-      summaries.append(
-          BucketSummary(
-              bucket_second=bucket_sec,
-              request_count=count,
-              error_count=error_count,
-              min_latency_ms=round(latencies[0], 2),
-              avg_latency_ms=round(sum(latencies) / count, 2),
-              p95_latency_ms=calculate_percentile(latencies, 95),
-              max_latency_ms=round(latencies[-1], 2),
-          )
-      )
+  return summarize_buckets(raw_buckets), cancel_event.is_set()
 
-  return summaries, cancel_event.is_set()
+def summarize_buckets(
+    raw_buckets: dict[int, list[tuple[float, bool]]],
+) -> list[BucketSummary]:
+    summaries: list[BucketSummary] = []
+    for bucket_sec in sorted(raw_buckets.keys()):
+        entries = raw_buckets[bucket_sec]
+        latencies = sorted(item[0] for item in entries)
+        error_count = sum(1 for item in entries if item[1])
+        count = len(latencies)
+        summaries.append(
+            BucketSummary(
+                bucket_second=bucket_sec,
+                request_count=count,
+                error_count=error_count,
+                min_latency_ms=round(latencies[0], 2),
+                avg_latency_ms=round(sum(latencies) / count, 2),
+                p95_latency_ms=calculate_percentile(latencies, 95),
+                max_latency_ms=round(latencies[-1], 2),
+            )
+        )
+    return summaries
