@@ -27,7 +27,7 @@ RUN addgroup --system appgroup && \
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=appuser:appgroup . .
 
-RUN mkdir -p /app/staticfiles && chown appuser:appgroup /app/   staticfiles
+RUN mkdir -p /app/staticfiles && chown appuser:appgroup /app/staticfiles
 
 USER appuser
 
