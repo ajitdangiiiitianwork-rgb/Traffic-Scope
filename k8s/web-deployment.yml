@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trafficscope-web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: trafficscope-web
+  template:
+    metadata:
+      labels:
+        app: trafficscope-web
+    spec:
+      containers:
+        - name: web
+          image: trafficscope:local
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: trafficscope-secrets
+                  key: DJANGO_SECRET_KEY
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: trafficscope-secrets
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              value: redis://trafficscope-redis:6379/0
+          livenessProbe:
+            httpGet:
+              path: /healthz/
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz/
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: trafficscope-web
+spec:
+  type: LoadBalancer
+  selector:
+    app: trafficscope-web
+  ports:
+    - port: 80
+      targetPort: 8000

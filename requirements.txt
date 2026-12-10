@@ -6,3 +6,4 @@ celery>=5.4,<5.5
 redis>=6.1,<7.0
 httpx>=0.27,<0.29
 gunicorn>=23.0,<24.0
+django-prometheus>=2.3,<3.0

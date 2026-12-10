@@ -21,4 +21,5 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path("", include("core.urls")),
     path("api/", include("analyzer.urls")),
+    path("", include("django_prometheus.urls")),
 ]

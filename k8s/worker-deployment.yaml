@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: trafficscope-worker
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: trafficscope-worker
+  template:
+    metadata:
+      labels:
+        app: trafficscope-worker
+    spec:
+      containers:
+        - name: worker
+          image: trafficscope:local
+          command: ["celery", "-A", "config", "worker", "--loglevel=info", "--concurrency=4"]
+          env:
+            - name: DJANGO_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: trafficscope-secrets
+                  key: DJANGO_SECRET_KEY
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: trafficscope-secrets
+                  key: DATABASE_URL
+            - name: REDIS_URL
+              value: redis://trafficscope-redis:6379/0
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: trafficscope-worker-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: trafficscope-worker
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
