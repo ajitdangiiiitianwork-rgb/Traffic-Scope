@@ -1,0 +1,139 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}TrafficScope — Load &amp; Latency Console{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Apply saved or OS theme immediately before paint to prevent flash -->
+  <script>
+    (function () {
+      const saved = localStorage.getItem('trafficscope-theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = saved || (prefersDark ? 'dark' : 'light');
+      if (theme === 'dark') {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+    };
+  </script>
+  <link rel="stylesheet" href="{% static 'analyzer/css/tokens.css' %}" />
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="flex flex-col min-h-screen">
+  {% include "analyzer/partials/_navbar.html" %}
+
+  <div class="flex-1">
+    {% block content %}{% endblock %}
+  </div>
+
+  <!-- Shared Toast Feedback -->
+  <div id="ts-toast" class="ts-toast" role="status" aria-live="polite">
+    <span id="ts-toast-dot" class="w-2 h-2 rounded-full" style="background-color: var(--accent-primary);"></span>
+    <span id="ts-toast-msg"></span>
+  </div>
+
+  <script>
+    window.TrafficScopeTheme = (function () {
+      function isDark() {
+        return document.documentElement.classList.contains('dark');
+      }
+
+      function syncIcons() {
+        const dark = isDark();
+        const sun = document.getElementById('icon-sun');
+        const moon = document.getElementById('icon-moon');
+        const label = document.getElementById('theme-label');
+        if (sun && moon && label) {
+          sun.classList.toggle('hidden', !dark);
+          moon.classList.toggle('hidden', dark);
+          label.textContent = dark ? 'Light' : 'Dark';
+        }
+      }
+
+      function setTheme(mode) {
+        document.documentElement.classList.toggle('dark', mode === 'dark');
+        localStorage.setItem('trafficscope-theme', mode);
+        syncIcons();
+        window.dispatchEvent(new CustomEvent('trafficscope:themechange', { detail: { mode } }));
+      }
+
+      document.addEventListener('DOMContentLoaded', () => {
+        syncIcons();
+        const toggle = document.getElementById('theme-toggle');
+        if (toggle) {
+          toggle.addEventListener('click', () => setTheme(isDark() ? 'light' : 'dark'));
+        }
+        const mobileBtn = document.getElementById('mobile-nav-btn');
+        const mobileNav = document.getElementById('mobile-nav');
+        if (mobileBtn && mobileNav) {
+          mobileBtn.addEventListener('click', () => mobileNav.classList.toggle('hidden'));
+        }
+      });
+
+      return { isDark, setTheme };
+    })();
+
+    window.showToast = function (message, tone = 'info') {
+      const toast = document.getElementById('ts-toast');
+      const msg = document.getElementById('ts-toast-msg');
+      const dot = document.getElementById('ts-toast-dot');
+      if (!toast || !msg || !dot) return;
+      msg.textContent = message;
+      dot.style.backgroundColor =
+        tone === 'ok' ? 'var(--status-ok)' : tone === 'err' ? 'var(--status-err)' : 'var(--accent-primary)';
+      toast.classList.add('is-visible');
+      clearTimeout(window._tsToastTimer);
+      window._tsToastTimer = setTimeout(() => toast.classList.remove('is-visible'), 2600);
+    };
+
+    window.checkSystemReadiness = async function () {
+      const dot = document.getElementById('readiness-dot');
+      const text = document.getElementById('readiness-text');
+      const btn = document.getElementById('readiness-btn');
+      if (!dot || !text || !btn) return;
+      try {
+        const res = await fetch('/readyz/');
+        const data = await res.json();
+        const dbOk = data.checks?.database === 'ok';
+        const redisOk = data.checks?.redis === 'ok';
+        if (res.ok) {
+          btn.className = 'ts-pill ts-pill-ok cursor-pointer';
+          dot.style.backgroundColor = 'var(--status-ok)';
+          text.textContent = 'DB & Redis online';
+        } else {
+          btn.className = 'ts-pill ts-pill-warn cursor-pointer';
+          dot.style.backgroundColor = 'var(--status-warn)';
+          text.textContent = `DB:${dbOk ? 'ok' : 'err'} · Redis:${redisOk ? 'ok' : 'err'}`;
+        }
+      } catch {
+        btn.className = 'ts-pill ts-pill-err cursor-pointer';
+        dot.style.backgroundColor = 'var(--status-err)';
+        text.textContent = 'System unreachable';
+      }
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+      window.checkSystemReadiness();
+      const btn = document.getElementById('readiness-btn');
+      if (btn) {
+        btn.addEventListener('click', async () => {
+          await window.checkSystemReadiness();
+          window.showToast('Refreshed /readyz/ dependency status');
+        });
+      }
+    });
+  </script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

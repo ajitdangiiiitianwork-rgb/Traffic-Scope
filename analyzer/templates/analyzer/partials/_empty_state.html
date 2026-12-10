@@ -1,0 +1,29 @@
+<div id="empty-state" class="py-12 px-4 text-center max-w-lg mx-auto ts-enter">
+  <!-- Custom Editorial Oscilloscope Illustration (Adapts to Light & Dark Theme) -->
+  <svg class="w-48 h-28 mx-auto mb-5" viewBox="0 0 220 120" fill="none" aria-hidden="true">
+    <line x1="16" y1="96" x2="204" y2="96" stroke="var(--border-strong)" stroke-width="1.5" stroke-linecap="round" />
+    <line x1="16" y1="62" x2="204" y2="62" stroke="var(--border-hairline)" stroke-width="1" stroke-dasharray="4 4" />
+    <line x1="16" y1="28" x2="204" y2="28" stroke="var(--border-hairline)" stroke-width="1" stroke-dasharray="4 4" />
+    <path d="M22 86 C48 86, 56 44, 78 44 C98 44, 104 78, 124 72 C142 66, 152 24, 170 24 C184 24, 192 56, 200 58"
+      stroke="var(--accent-primary)" stroke-width="2.5" stroke-linecap="round" />
+    <circle cx="78" cy="44" r="4" fill="var(--bg-surface)" stroke="var(--accent-primary)" stroke-width="2" />
+    <circle cx="170" cy="24" r="4.5" fill="var(--accent-primary)" />
+    <rect x="148" y="6" width="44" height="16" rx="4" fill="var(--bg-subtle)" stroke="var(--border-hairline)" />
+    <text x="170" y="17" text-anchor="middle" fill="var(--text-secondary)" font-size="9" font-family="JetBrains Mono, monospace">p95</text>
+  </svg>
+
+  <h2 class="text-lg font-semibold tracking-tight mb-1.5" style="color: var(--text-primary);">
+    Measure how your system behaves under pressure
+  </h2>
+  <p class="text-sm leading-relaxed mb-5" style="color: var(--text-secondary);">
+    Enter any public HTTP/S endpoint above to dispatch distributed Celery workers,
+    stream 1-second metric buckets, and inspect tail latency without overloading your database.
+  </p>
+  <div class="inline-flex flex-wrap justify-center gap-2 text-xs font-mono" style="color: var(--text-muted);">
+    <span>SSRF DNS guard active</span>
+    <span>·</span>
+    <span>1s bucket batching</span>
+    <span>·</span>
+    <span>Ctrl+Enter to run</span>
+  </div>
+</div>

@@ -1,0 +1,166 @@
+{% extends "analyzer/base.html" %}
+
+{% block title %}System Guide — TrafficScope{% endblock %}
+
+{% block content %}
+<main class="max-w-5xl mx-auto px-5 sm:px-8 py-10 space-y-14 ts-enter">
+  <!-- Editorial Hero -->
+  <section class="max-w-2xl space-y-3">
+    <span class="ts-pill ts-pill-neutral font-mono">Architecture &amp; Internals</span>
+    <h1 class="text-2xl sm:text-3xl font-bold tracking-tight" style="color: var(--text-primary);">
+      How TrafficScope generates load without melting its own database
+    </h1>
+    <p class="text-sm sm:text-base leading-relaxed" style="color: var(--text-secondary);">
+      TrafficScope splits request dispatch from traffic generation. Django stays responsive in milliseconds,
+      Redis coordinates workers and cancellation, and 1-second bucket aggregation shrinks database writes by orders of magnitude.
+    </p>
+  </section>
+
+  <!-- Visual 1: End-to-End Request Lifecycle Diagram -->
+  <section class="space-y-4">
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="text-base font-semibold" style="color: var(--text-primary);">1. Control Plane vs. Data Plane</h2>
+      <span class="text-xs font-mono" style="color: var(--text-muted);">Nginx → Gunicorn → Redis → Celery</span>
+    </div>
+
+    <div class="ts-surface p-5 sm:p-6 overflow-x-auto">
+      <svg viewBox="0 0 820 185" class="w-full min-w-[640px]" fill="none" aria-label="Distributed TrafficScope architecture diagram">
+        <!-- Connectors -->
+        <path d="M135 66 H195" stroke="var(--border-strong)" stroke-width="2" />
+        <path d="M325 66 H385" stroke="var(--accent-primary)" stroke-width="2" stroke-dasharray="5 4" />
+        <path d="M515 66 H575" stroke="var(--accent-primary)" stroke-width="2" stroke-dasharray="5 4" />
+        <path d="M705 66 H745" stroke="var(--status-ok)" stroke-width="2" />
+        <!-- Feedback write arrow -->
+        <path d="M640 102 V146 H260 V102" stroke="var(--accent-secondary)" stroke-width="1.75" stroke-dasharray="4 4" />
+        <rect x="378" y="135" width="144" height="22" rx="6" fill="var(--bg-subtle)" stroke="var(--border-hairline)" />
+        <text x="450" y="149" text-anchor="middle" fill="var(--accent-secondary)" font-size="11" font-family="JetBrains Mono, monospace">1 row / sec batching</text>
+
+        <!-- Node 1: Nginx -->
+        <rect x="15" y="30" width="120" height="72" rx="10" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+        <text x="75" y="60" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="600">Nginx</text>
+        <text x="75" y="79" text-anchor="middle" fill="var(--text-muted)" font-size="11" font-family="JetBrains Mono, monospace">:80 proxy</text>
+
+        <!-- Node 2: Django + Postgres -->
+        <rect x="195" y="30" width="130" height="72" rx="10" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+        <text x="260" y="58" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="600">Django + DB</text>
+        <text x="260" y="77" text-anchor="middle" fill="var(--text-muted)" font-size="11" font-family="JetBrains Mono, monospace">SSRF + TestRun</text>
+
+        <!-- Node 3: Redis -->
+        <rect x="385" y="30" width="130" height="72" rx="10" fill="var(--bg-subtle)" stroke="var(--accent-primary)" />
+        <text x="450" y="58" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="600">Redis</text>
+        <text x="450" y="77" text-anchor="middle" fill="var(--accent-primary)" font-size="11" font-family="JetBrains Mono, monospace">queue + cancel</text>
+
+        <!-- Node 4: Celery Workers -->
+        <rect x="575" y="30" width="130" height="72" rx="10" fill="var(--bg-subtle)" stroke="var(--border-strong)" />
+        <text x="640" y="58" text-anchor="middle" fill="var(--text-primary)" font-size="13" font-weight="600">Celery Pool</text>
+        <text x="640" y="77" text-anchor="middle" fill="var(--text-muted)" font-size="11" font-family="JetBrains Mono, monospace">httpx threads</text>
+
+        <!-- Node 5: Target -->
+        <circle cx="775" cy="66" r="30" fill="var(--status-ok-soft)" stroke="var(--status-ok)" stroke-width="2" />
+        <text x="775" y="70" text-anchor="middle" fill="var(--status-ok)" font-size="12" font-weight="700" font-family="JetBrains Mono, monospace">URL</text>
+      </svg>
+    </div>
+  </section>
+
+  <!-- Visual 2 & 3: Asymmetric Two-Topic Storytelling -->
+  <section class="grid grid-cols-1 md:grid-cols-12 gap-8 items-start pt-2 ts-divider-y py-8">
+    <!-- Left: SSRF Protection Diagram -->
+    <div class="md:col-span-6 space-y-3">
+      <h2 class="text-base font-semibold" style="color: var(--text-primary);">2. Two-Stage SSRF Defense</h2>
+      <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
+        A naive URL string check misses domains whose DNS resolves to internal IPs.
+        TrafficScope resolves DNS <em>before</em> saving and <em>again</em> inside the Celery worker—plus disables HTTP redirects.
+      </p>
+      <div class="ts-subtle p-4 overflow-x-auto">
+        <svg viewBox="0 0 380 118" class="w-full min-w-[300px]" fill="none">
+          <rect x="6" y="14" width="110" height="36" rx="8" fill="var(--bg-surface)" stroke="var(--border-strong)" />
+          <text x="61" y="36" text-anchor="middle" fill="var(--text-primary)" font-size="11" font-family="JetBrains Mono, monospace">sneaky.com</text>
+
+          <path d="M116 32 H152" stroke="var(--border-strong)" stroke-width="1.5" />
+
+          <rect x="152" y="14" width="102" height="36" rx="8" fill="var(--bg-surface)" stroke="var(--border-strong)" />
+          <text x="203" y="36" text-anchor="middle" fill="var(--text-secondary)" font-size="11" font-family="JetBrains Mono, monospace">DNS lookup</text>
+
+          <path d="M254 32 H282" stroke="var(--status-err)" stroke-width="1.5" />
+
+          <rect x="282" y="14" width="90" height="36" rx="8" fill="var(--status-err-soft)" stroke="var(--status-err)" />
+          <text x="327" y="36" text-anchor="middle" fill="var(--status-err)" font-size="11" font-weight="600" font-family="JetBrains Mono, monospace">127.0.0.1</text>
+
+          <text x="190" y="84" text-anchor="middle" fill="var(--status-err)" font-size="12" font-weight="600">Blocked with 400 Bad Request</text>
+          <text x="190" y="102" text-anchor="middle" fill="var(--text-muted)" font-size="11">Private, loopback, and 169.254.x.x ranges rejected</text>
+        </svg>
+      </div>
+    </div>
+
+    <!-- Right: Batching Compression Visual -->
+    <div class="md:col-span-6 space-y-3">
+      <h2 class="text-base font-semibold" style="color: var(--text-primary);">3. 1-Second Bucket Aggregation</h2>
+      <p class="text-sm leading-relaxed" style="color: var(--text-secondary);">
+        Writing one PostgreSQL row per HTTP request causes massive write amplification.
+        Instead, workers group latencies in RAM per second and persist all buckets atomically in a single <code class="font-mono text-xs">bulk_create</code>.
+      </p>
+      <div class="ts-subtle p-4 space-y-3">
+        <div class="flex items-center justify-between text-xs font-mono">
+          <span style="color: var(--text-muted);">Naive (1 row/req @ 2k RPS)</span>
+          <span style="color: var(--status-err);">2,000 writes/sec</span>
+        </div>
+        <div class="h-2 rounded-full" style="background-color: var(--status-err); width: 100%;"></div>
+
+        <div class="flex items-center justify-between text-xs font-mono pt-1">
+          <span style="color: var(--text-muted);">TrafficScope (1s MetricBucket)</span>
+          <span style="color: var(--status-ok);">1 write/sec</span>
+        </div>
+        <div class="h-2 rounded-full" style="background-color: var(--status-ok); width: 4%;"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Endpoint Quick Reference -->
+  <section class="space-y-3">
+    <h2 class="text-base font-semibold" style="color: var(--text-primary);">API &amp; Probe Endpoints</h2>
+    <div class="ts-surface overflow-x-auto">
+      <table class="w-full text-left border-collapse text-xs">
+        <thead>
+          <tr class="font-mono uppercase" style="background-color: var(--bg-subtle); color: var(--text-muted);">
+            <th class="py-2.5 px-4">Method</th>
+            <th class="py-2.5 px-4">Endpoint</th>
+            <th class="py-2.5 px-4">Purpose</th>
+          </tr>
+        </thead>
+        <tbody class="font-mono">
+          <tr style="border-top: 1px solid var(--border-hairline);">
+            <td class="py-2.5 px-4 font-semibold" style="color: var(--status-ok);">GET</td>
+            <td class="py-2.5 px-4">/healthz/</td>
+            <td class="py-2.5 px-4 font-sans" style="color: var(--text-secondary);">Kubernetes liveness probe (Python process health)</td>
+          </tr>
+          <tr style="border-top: 1px solid var(--border-hairline);">
+            <td class="py-2.5 px-4 font-semibold" style="color: var(--status-ok);">GET</td>
+            <td class="py-2.5 px-4">/readyz/</td>
+            <td class="py-2.5 px-4 font-sans" style="color: var(--text-secondary);">Kubernetes readiness probe (PostgreSQL + Redis check)</td>
+          </tr>
+          <tr style="border-top: 1px solid var(--border-hairline);">
+            <td class="py-2.5 px-4 font-semibold" style="color: var(--accent-primary);">POST</td>
+            <td class="py-2.5 px-4">/api/tests/</td>
+            <td class="py-2.5 px-4 font-sans" style="color: var(--text-secondary);">Validate target URL, create TestRun, dispatch Celery job</td>
+          </tr>
+          <tr style="border-top: 1px solid var(--border-hairline);">
+            <td class="py-2.5 px-4 font-semibold" style="color: var(--status-ok);">GET</td>
+            <td class="py-2.5 px-4">/api/tests/&lt;uuid&gt;/</td>
+            <td class="py-2.5 px-4 font-sans" style="color: var(--text-secondary);">Inspect run status and 1-second MetricBucket timeline</td>
+          </tr>
+          <tr style="border-top: 1px solid var(--border-hairline);">
+            <td class="py-2.5 px-4 font-semibold" style="color: var(--accent-primary);">POST</td>
+            <td class="py-2.5 px-4">/api/tests/&lt;uuid&gt;/cancel/</td>
+            <td class="py-2.5 px-4 font-sans" style="color: var(--text-secondary);">Write cancel sticky flag into Redis to stop workers early</td>
+          </tr>
+          <tr style="border-top: 1px solid var(--border-hairline);">
+            <td class="py-2.5 px-4 font-semibold" style="color: var(--status-ok);">GET</td>
+            <td class="py-2.5 px-4">/metrics</td>
+            <td class="py-2.5 px-4 font-sans" style="color: var(--text-secondary);">Prometheus scrape target for latency &amp; HTTP status metrics</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+{% endblock %}

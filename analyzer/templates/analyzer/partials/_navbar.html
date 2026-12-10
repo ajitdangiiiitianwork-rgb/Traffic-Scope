@@ -1,0 +1,63 @@
+<header class="ts-header">
+  <div class="max-w-7xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-4">
+    <!-- Brand + Navigation -->
+    <div class="flex items-center gap-6">
+      <a href="{% url 'dashboard' %}" class="flex items-center gap-2.5 text-decoration-none" style="color: var(--text-primary); text-decoration: none;">
+        <!-- Handcrafted Oscilloscope Mark -->
+        <svg class="w-6 h-6 shrink-0" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <rect x="2" y="2" width="24" height="24" rx="6" stroke="currentColor" stroke-opacity="0.2" stroke-width="1.5" />
+          <path d="M5.5 14h3.5l2.5-6 3.5 12 2.8-6h4.7" stroke="var(--accent-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span class="font-bold text-[15px] tracking-tight">TrafficScope</span>
+      </a>
+
+      <nav class="hidden sm:flex items-center gap-1" aria-label="Main navigation">
+        <a href="{% url 'dashboard' %}" class="ts-nav-link {% if request.resolver_match.url_name == 'dashboard' %}is-active{% endif %}">
+          Console
+        </a>
+        <a href="{% url 'architecture' %}" class="ts-nav-link {% if request.resolver_match.url_name == 'architecture' %}is-active{% endif %}">
+          System Guide
+        </a>
+        <a href="/metrics" target="_blank" rel="noopener" class="ts-nav-link">
+          Prometheus
+        </a>
+      </nav>
+    </div>
+
+    <!-- Right Controls: Live Infra Readiness + Theme Switcher -->
+    <div class="flex items-center gap-2.5 sm:gap-3">
+      <button id="readiness-btn" type="button" title="Click to re-check DB &amp; Redis health"
+        class="ts-pill ts-pill-neutral cursor-pointer border-0" style="border: 1px solid var(--border-hairline);">
+        <span id="readiness-dot" class="w-2 h-2 rounded-full" style="background-color: var(--text-muted);"></span>
+        <span id="readiness-text" class="hidden md:inline">Checking system...</span>
+        <span class="md:hidden">Infra</span>
+      </button>
+
+      <!-- Theme Switcher (Sun / Moon) -->
+      <button id="theme-toggle" type="button" aria-label="Switch color theme"
+        class="ts-btn-ghost flex items-center gap-1.5">
+        <svg id="icon-sun" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke-linecap="round" />
+        </svg>
+        <svg id="icon-moon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span id="theme-label" class="hidden sm:inline">Theme</span>
+      </button>
+
+      <!-- Mobile Menu Toggle -->
+      <button id="mobile-nav-btn" type="button" aria-label="Open navigation menu"
+        class="sm:hidden ts-btn-ghost">
+        Menu
+      </button>
+    </div>
+  </div>
+
+  <!-- Mobile Dropdown Navigation -->
+  <div id="mobile-nav" class="hidden sm:hidden px-4 pb-3 pt-1 flex flex-col gap-1" style="border-top: 1px solid var(--border-hairline);">
+    <a href="{% url 'dashboard' %}" class="ts-nav-link {% if request.resolver_match.url_name == 'dashboard' %}is-active{% endif %}">Console</a>
+    <a href="{% url 'architecture' %}" class="ts-nav-link {% if request.resolver_match.url_name == 'architecture' %}is-active{% endif %}">System Guide</a>
+    <a href="/metrics" target="_blank" rel="noopener" class="ts-nav-link">Prometheus /metrics</a>
+  </div>
+</header>

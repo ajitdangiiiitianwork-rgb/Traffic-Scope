@@ -1,0 +1,257 @@
+{% extends "analyzer/base.html" %}
+{% load static %}
+
+{% block title %}TrafficScope — Load &amp; Latency Console{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 min-h-[calc(100vh-3.5rem)]">
+  <!-- Left Rail: Compact Run History -->
+  <aside class="lg:col-span-3 p-4 sm:p-5 flex flex-col gap-3 order-2 lg:order-1"
+    style="background-color: var(--bg-subtle); border-right: 1px solid var(--border-hairline);">
+    <div class="flex items-center justify-between gap-2">
+      <div>
+        <h2 class="text-xs font-semibold uppercase tracking-wider" style="color: var(--text-secondary);">
+          Test Runs
+        </h2>
+        <p id="history-count" class="text-[11px] font-mono" style="color: var(--text-muted);">0 shown</p>
+      </div>
+      <div class="flex gap-1 text-[11px]">
+        <button type="button" data-filter="ALL" class="filter-btn px-2 py-0.5 rounded font-semibold" style="background-color: var(--bg-hover); color: var(--text-primary);">All</button>
+        <button type="button" data-filter="COMPLETED" class="filter-btn px-2 py-0.5 rounded" style="color: var(--text-muted);">OK</button>
+        <button type="button" data-filter="FAILED" class="filter-btn px-2 py-0.5 rounded" style="color: var(--text-muted);">Err</button>
+      </div>
+    </div>
+
+    <div id="history-list" class="divide-y overflow-y-auto max-h-80 lg:max-h-[calc(100vh-10rem)]" style="border-color: var(--border-hairline);">
+      <p class="text-xs py-4" style="color: var(--text-muted);">Loading recent runs...</p>
+    </div>
+  </aside>
+
+  <!-- Main Open Workbench -->
+  <main class="lg:col-span-9 p-5 sm:p-8 space-y-7 order-1 lg:order-2 min-w-0">
+    <!-- Command Omnibox Launcher -->
+    <section aria-label="Launch load test">
+      <form id="test-form" class="ts-omnibox">
+        <select id="method" aria-label="HTTP Method"
+          class="px-3.5 py-2.5 text-xs font-mono font-semibold bg-transparent focus:outline-none"
+          style="border-right: 1px solid var(--border-hairline); color: var(--text-primary);">
+          <option value="GET">GET</option>
+          <option value="POST">POST</option>
+          <option value="HEAD">HEAD</option>
+        </select>
+
+        <input id="target-url" type="url" required value="https://httpbin.org/get"
+          placeholder="https://api.example.com/health"
+          class="flex-1 min-w-[180px] bg-transparent px-3.5 py-2.5 text-sm font-mono focus:outline-none"
+          style="color: var(--text-primary);" />
+
+        <div class="flex items-center px-3 py-2 gap-2.5 text-xs w-full sm:w-auto justify-between sm:justify-start"
+          style="border-top: 1px solid var(--border-hairline); border-left: 1px solid var(--border-hairline); color: var(--text-muted);">
+          <label for="total-requests" class="flex items-center gap-1.5">
+            <span>Reqs</span>
+            <input id="total-requests" type="number" min="1" max="100000" value="25"
+              class="w-16 bg-transparent font-mono font-medium focus:outline-none"
+              style="color: var(--text-primary);" />
+          </label>
+          <span style="color: var(--border-strong);">|</span>
+          <label for="concurrency" class="flex items-center gap-1.5">
+            <span>Workers</span>
+            <input id="concurrency" type="number" min="1" max="100" value="5"
+              class="w-12 bg-transparent font-mono font-medium focus:outline-none"
+              style="color: var(--text-primary);" />
+          </label>
+        </div>
+
+        <div class="flex w-full sm:w-auto">
+          <button id="launch-btn" type="submit" class="ts-btn-primary flex-1 sm:flex-initial">
+            Run Test
+          </button>
+          <button id="cancel-btn" type="button" disabled class="ts-btn-danger disabled:hidden">
+            Stop
+          </button>
+        </div>
+      </form>
+
+      <!-- Quick Scenarios + Pipeline Breadcrumb -->
+      <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs" style="color: var(--text-muted);">
+        <div class="flex flex-wrap items-center gap-3">
+          <span>Try:</span>
+          <button type="button" data-url="https://httpbin.org/get" data-req="25" data-conc="5"
+            class="preset-btn underline decoration-dotted hover:opacity-100 opacity-85 bg-transparent border-0 p-0 cursor-pointer text-xs"
+            style="color: var(--text-secondary);">httpbin /get</button>
+          <button type="button" data-url="https://httpbin.org/delay/1" data-req="12" data-conc="4"
+            class="preset-btn underline decoration-dotted hover:opacity-100 opacity-85 bg-transparent border-0 p-0 cursor-pointer text-xs"
+            style="color: var(--text-secondary);">1s latency</button>
+          <button type="button" data-url="https://httpbin.org/status/500" data-req="15" data-conc="5"
+            class="preset-btn underline decoration-dotted hover:opacity-100 opacity-85 bg-transparent border-0 p-0 cursor-pointer text-xs"
+            style="color: var(--text-secondary);">500 overload</button>
+          <button type="button" data-url="http://127.0.0.1:8000/healthz/" data-req="10" data-conc="2"
+            class="preset-btn underline decoration-dotted bg-transparent border-0 p-0 cursor-pointer text-xs"
+            style="color: var(--status-err);">test SSRF guard</button>
+        </div>
+
+        <div class="flex items-center gap-2 font-mono text-[11px]">
+          <span id="step-queued">1.Queued</span>
+          <span>→</span>
+          <span id="step-validated">2.SSRF-OK</span>
+          <span>→</span>
+          <span id="step-running">3.Running</span>
+          <span>→</span>
+          <span id="step-saved">4.Saved</span>
+        </div>
+      </div>
+
+      <div id="error-box" class="hidden mt-3 text-xs pl-3 py-1.5"
+        style="color: var(--status-err); border-left: 2px solid var(--status-err);"></div>
+    </section>
+
+    <!-- Thoughtful Empty State (shown until a run is loaded) -->
+    {% include "analyzer/partials/_empty_state.html" %}
+
+    <!-- Active Run Telemetry (hidden until a run is selected) -->
+    <div id="run-detail-panel" class="hidden space-y-7 ts-enter">
+      <!-- Run Title + Copyable ID -->
+      <section class="flex flex-wrap items-start justify-between gap-4">
+        <div class="min-w-0 space-y-1">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <span id="status-badge" class="ts-pill ts-pill-neutral">IDLE</span>
+            <h1 id="active-url" class="font-mono text-base sm:text-lg font-semibold truncate" style="color: var(--text-primary);">—</h1>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 text-xs font-mono" style="color: var(--text-muted);">
+            <span id="active-id">—</span>
+            <button id="copy-id-btn" type="button" class="ts-btn-ghost py-0.5 px-2 text-[11px]">Copy ID</button>
+            <span>·</span>
+            <span id="active-config">—</span>
+          </div>
+        </div>
+        <div class="text-right font-mono">
+          <p class="text-[11px] uppercase tracking-wider" style="color: var(--text-muted);">Wall Duration</p>
+          <p id="kpi-duration" class="text-lg font-semibold tabular-nums">—</p>
+        </div>
+      </section>
+
+      <!-- Asymmetric Health + Metrics Ledger (Avoids repetitive boxes) -->
+      <section class="py-5 ts-divider-y grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+        <!-- Health Arc + Plain-English Verdict -->
+        <div class="md:col-span-5 flex items-center gap-4">
+          <div class="relative w-14 h-14 shrink-0">
+            <svg class="w-14 h-14 -rotate-90" viewBox="0 0 56 56">
+              <circle cx="28" cy="28" r="22" fill="none" stroke="var(--border-hairline)" stroke-width="5" />
+              <circle id="gauge-ring" cx="28" cy="28" r="22" fill="none" stroke="var(--status-ok)" stroke-width="5"
+                stroke-linecap="round" stroke-dasharray="138.2" stroke-dashoffset="138.2"
+                style="transition: stroke-dashoffset 450ms ease;" />
+            </svg>
+            <span id="gauge-pct" class="absolute inset-0 flex items-center justify-center text-xs font-bold font-mono tabular-nums">—</span>
+          </div>
+          <div class="min-w-0">
+            <p class="text-xs font-semibold uppercase tracking-wider" style="color: var(--text-secondary);">Run Verdict</p>
+            <p id="health-verdict" class="text-sm leading-snug mt-0.5" style="color: var(--text-primary);">—</p>
+          </div>
+        </div>
+
+        <!-- Typographic Metrics Strip -->
+        <div class="md:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-4 sm:pl-6"
+          style="border-left: 1px solid var(--border-hairline);">
+          <div>
+            <p class="text-xs" style="color: var(--text-muted);">Throughput</p>
+            <p id="kpi-rps" class="text-xl font-semibold font-mono tabular-nums mt-0.5" style="color: var(--accent-primary);">—</p>
+          </div>
+          <div>
+            <p class="text-xs" style="color: var(--text-muted);">Sent</p>
+            <p id="kpi-total" class="text-xl font-semibold font-mono tabular-nums mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-xs" style="color: var(--text-muted);">Peak p95</p>
+            <p id="kpi-p95" class="text-xl font-semibold font-mono tabular-nums mt-0.5">—</p>
+            <p class="text-[11px] font-mono" style="color: var(--text-muted);">avg <span id="kpi-avg">—</span></p>
+          </div>
+          <div>
+            <p class="text-xs" style="color: var(--text-muted);">Error Rate</p>
+            <p id="kpi-errors" class="text-xl font-semibold font-mono tabular-nums mt-0.5">—</p>
+            <p id="kpi-error-count" class="text-[11px] font-mono" style="color: var(--text-muted);">0 failed</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Latency Spectrum Ruler -->
+      <section class="space-y-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold" style="color: var(--text-secondary);">Latency Distribution Spectrum</span>
+          <div class="flex flex-wrap gap-4 font-mono" style="color: var(--text-muted);">
+            <span>min <strong id="spread-min" style="color: var(--status-ok);">—</strong></span>
+            <span>avg <strong id="spread-avg" style="color: var(--accent-secondary);">—</strong></span>
+            <span>p95 <strong id="spread-p95" style="color: var(--accent-primary);">—</strong></span>
+            <span>max <strong id="spread-max" style="color: var(--status-warn);">—</strong></span>
+          </div>
+        </div>
+        <div class="relative h-2 w-full rounded-full" style="background-color: var(--bg-subtle); border: 1px solid var(--border-hairline);">
+          <div id="ruler-fill" class="absolute inset-y-0 left-0 rounded-full transition-all duration-500"
+            style="width: 0%; background-color: var(--accent-primary-soft);"></div>
+          <span id="dot-min" title="Fastest request (Min)" class="hidden absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full"
+            style="background-color: var(--status-ok); box-shadow: 0 0 0 2px var(--bg-canvas);"></span>
+          <span id="dot-avg" title="Average latency" class="hidden absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full"
+            style="background-color: var(--accent-secondary); box-shadow: 0 0 0 2px var(--bg-canvas);"></span>
+          <span id="dot-p95" title="95th percentile (p95)" class="hidden absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full"
+            style="background-color: var(--accent-primary); box-shadow: 0 0 0 2px var(--bg-canvas);"></span>
+          <span id="dot-max" title="Slowest request (Max)" class="hidden absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full"
+            style="background-color: var(--status-warn); box-shadow: 0 0 0 2px var(--bg-canvas);"></span>
+        </div>
+      </section>
+
+      <!-- Open Charts Grid -->
+      <section class="grid grid-cols-1 xl:grid-cols-12 gap-8 pt-1">
+        <div class="xl:col-span-7">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider" style="color: var(--text-secondary);">
+              Latency Trajectory (ms)
+            </h3>
+            <span class="text-[11px] font-mono" style="color: var(--text-muted);">1-second buckets</span>
+          </div>
+          <div class="h-64"><canvas id="latency-chart"></canvas></div>
+        </div>
+
+        <div class="xl:col-span-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider" style="color: var(--text-secondary);">
+              Responses per Second
+            </h3>
+            <span class="text-[11px] font-mono" style="color: var(--text-muted);">OK vs Errors</span>
+          </div>
+          <div class="h-64"><canvas id="throughput-chart"></canvas></div>
+        </div>
+      </section>
+
+      <!-- Per-Second Bucket Inspector Table -->
+      <section class="pt-2">
+        <h3 class="text-xs font-semibold uppercase tracking-wider mb-3" style="color: var(--text-secondary);">
+          Per-Second Bucket Log
+        </h3>
+        <div class="overflow-x-auto ts-surface">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="text-[11px] font-mono uppercase" style="color: var(--text-muted); background-color: var(--bg-subtle);">
+                <th class="py-2 px-2">Sec</th>
+                <th class="py-2 px-2">Reqs</th>
+                <th class="py-2 px-2">Errors</th>
+                <th class="py-2 px-2">Min</th>
+                <th class="py-2 px-2">Avg</th>
+                <th class="py-2 px-2">p95</th>
+                <th class="py-2 px-2">Max</th>
+              </tr>
+            </thead>
+            <tbody id="bucket-table-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{% static 'analyzer/js/console.js' %}"></script>
+{% endblock %}

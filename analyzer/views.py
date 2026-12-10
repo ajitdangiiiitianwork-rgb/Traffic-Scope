@@ -1,7 +1,8 @@
 import redis
 from django.conf import settings
 from django.db import transaction
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, render
+from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -9,11 +10,13 @@ from rest_framework.views import APIView
 from .models import TestRun
 from .serializers import TestRunCreateSerializer, TestRunDetailSerializer
 from .tasks import cancel_key_for, execute_load_test
+from .throttles import LaunchTestRateThrottle
 
 
 class TestRunListCreateView(generics.ListCreateAPIView):
     queryset = TestRun.objects.all()
     serializer_class = TestRunCreateSerializer
+    throttle_classes = [LaunchTestRateThrottle]
 
     def perform_create(self, serializer):
         test_run = serializer.save()
@@ -50,3 +53,12 @@ class TestRunCancelView(APIView):
             {"id": str(test_run.id), "status": "cancellation_requested"},
             status=status.HTTP_200_OK,
         )
+
+
+@ensure_csrf_cookie
+def dashboard(request):
+    return render(request, "analyzer/dashboard.html")
+
+
+def architecture(request):
+    return render(request, "analyzer/architecture.html")

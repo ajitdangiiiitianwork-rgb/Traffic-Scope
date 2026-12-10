@@ -15,10 +15,14 @@ Including another URLconf
     2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
 """
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import include, path
+
+from analyzer.views import architecture, dashboard
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path("", dashboard, name="dashboard"),
+    path("architecture/", architecture, name="architecture"),
+    path("admin/", admin.site.urls),
     path("", include("core.urls")),
     path("api/", include("analyzer.urls")),
     path("", include("django_prometheus.urls")),
